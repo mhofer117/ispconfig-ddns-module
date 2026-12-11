@@ -13,6 +13,7 @@ class DdnsToken
 
     function __construct(app $ispconfig, string $remote_ip, ?string $requestToken, DdnsResponseWriter $response_writer)
     {
+        global $conf;
         $this->_ispconfig = $ispconfig;
         if ($requestToken == null) {
             $response_writer->invalidOrMissingToken();
@@ -21,20 +22,26 @@ class DdnsToken
 
         //* Check if there are already wrong logins
         $request_ip = md5($remote_ip);
-        $sql = "SELECT * FROM `attempts_login` WHERE `ip`= ? AND  `login_time` > (NOW() - INTERVAL 1 MINUTE) LIMIT 1";
+        $sql = "SELECT * FROM `attempts_login` WHERE `ip`= ? AND `login_time` > (NOW() - INTERVAL 1 MINUTE) LIMIT 1";
         $alreadyfailed = $this->_ispconfig->db->queryOneRecord($sql, $request_ip);
-        if ($alreadyfailed['times'] > 5) {
+        $failed_times = is_array($alreadyfailed) ? intval($alreadyfailed['times'] ?? 0) : 0;
+        if ($failed_times > 5) {
             $response_writer->tooManyLoginAttempts();
             exit;
         }
 
-        $token = $this->_ispconfig->db->queryOneRecord("SELECT * FROM ddns_token WHERE active = 'Y' AND token=?", $requestToken);
+        $server_id = intval($conf['server_id'] ?? 0);
+        $token = $this->_ispconfig->db->queryOneRecord(
+            "SELECT * FROM ddns_token WHERE active = 'Y' AND token=? AND server_id=?",
+            $requestToken,
+            $server_id
+        );
         if ($token == null) {
-            if (!$alreadyfailed['times']) {
+            if ($failed_times === 0) {
                 //* user login the first time wrong
                 $sql = "INSERT INTO `attempts_login` (`ip`, `times`, `login_time`) VALUES (?, 1, NOW())";
                 $this->_ispconfig->db->query($sql, $request_ip);
-            } elseif ($alreadyfailed['times'] >= 1) {
+            } else {
                 //* update times wrong
                 $sql = "UPDATE `attempts_login` SET `times`=`times`+1, `login_time`=NOW() WHERE `ip` = ? AND `login_time` < NOW() ORDER BY `login_time` DESC LIMIT 1";
                 $this->_ispconfig->db->query($sql, $request_ip);
@@ -46,33 +53,32 @@ class DdnsToken
             // User login right, so attempts can be deleted
             $sql = "DELETE FROM `attempts_login` WHERE `ip`=?";
             $this->_ispconfig->db->query($sql, $request_ip);
-            // create fake user session for token owner
+
             $group_id = intval($token['sys_groupid']);
             $user_id = intval($token['sys_userid']);
+            $user = null;
             if ($group_id !== 0) {
-                // groupid is changeable in UI (by admins), try it first
-                $sql = "SELECT * FROM sys_group WHERE groupid = ?";
-                $group = $this->_ispconfig->db->queryOneRecord($sql, $group_id);
-                $client_id = intval($group['client_id']);
-                $sql = "SELECT * FROM sys_user WHERE client_id = ?";
-                $user = $this->_ispconfig->db->queryOneRecord($sql, $client_id);
-                $this->create_user_session($user);
+                $group = $this->_ispconfig->db->queryOneRecord("SELECT * FROM sys_group WHERE groupid = ?", $group_id);
+                if (is_array($group)) {
+                    $client_id = intval($group['client_id']);
+                    $user = $this->_ispconfig->db->queryOneRecord("SELECT * FROM sys_user WHERE client_id = ? LIMIT 1", $client_id);
+                }
             } else if ($user_id !== 0) {
-                $sql = "SELECT * FROM sys_user WHERE userid = ?";
-                $user = $this->_ispconfig->db->queryOneRecord($sql, $user_id);
+                $user = $this->_ispconfig->db->queryOneRecord("SELECT * FROM sys_user WHERE userid = ?", $user_id);
+            }
+            if (is_array($user)) {
                 $this->create_user_session($user);
             }
         }
-        $this->_allowed_zones = array_filter(explode(',', $token['allowed_zones']));
-        $this->_allowed_record_types = array_filter(explode(',', $token['allowed_record_types']));
-        $this->_limit_records = array_filter(explode(',', $token['limit_records']));
+
+        $this->_allowed_zones = array_values(array_filter(array_map('trim', explode(',', (string)$token['allowed_zones']))));
+        $this->_allowed_record_types = array_values(array_filter(array_map('trim', explode(',', (string)$token['allowed_record_types']))));
+        $this->_limit_records = array_values(array_filter(array_map('trim', explode(',', (string)$token['limit_records']))));
     }
 
     private function create_user_session(array $user)
     {
         $user = $this->_ispconfig->db->toLower($user);
-        // session_start() should never be called,
-        // but make sure no session cookie is created anyway to prevent possible account takeover
         ini_set('session.use_cookies', '0');
         $_SESSION = array();
         $_SESSION['s']['user'] = $user;
@@ -84,7 +90,6 @@ class DdnsToken
         return $this->_allowed_zones;
     }
 
-
     public function getAllowedRecordTypes(): array
     {
         return $this->_allowed_record_types;
@@ -95,3 +100,5 @@ class DdnsToken
         return $this->_limit_records;
     }
 }
+
+?>

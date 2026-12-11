@@ -17,68 +17,105 @@ class DdnsUpdater
     public function __construct(app $ispconfig, array $config)
     {
         $this->_ispconfig = $ispconfig;
-        if ($this->_ispconfig->is_under_maintenance()) {
-            $this->_response_writer->maintenance();
-            exit;
-        }
+
         if (isset($_SERVER['HTTP_X_ORIGINAL_REQUEST_URI'])) {
-            $request_uri = parse_url($_SERVER['HTTP_X_ORIGINAL_REQUEST_URI'], PHP_URL_PATH);
+            $request_uri = parse_url((string)$_SERVER['HTTP_X_ORIGINAL_REQUEST_URI'], PHP_URL_PATH);
         } else {
-            $request_uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+            $request_uri = isset($_SERVER['REQUEST_URI']) ? parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH) : '';
         }
-        $this->_remote_ip = $this->getRequestIp($config);
+
         switch ($request_uri) {
             case '/nic/dyndns':
             case '/nic/statdns':
-                # DynDns 1 endpoints
+                // DynDNS 1 endpoints
                 require_once(dirname(__FILE__) . '/request/DynDnsRequest.php');
                 require_once(dirname(__FILE__) . '/response/DynDns1ResponseWriter.php');
                 $this->_response_writer = new DynDns1ResponseWriter($ispconfig);
-                $this->_requests[] = new DynDnsRequest($_GET['host_id']);
                 break;
             case '/nic/update':
-                # DynDns 2 endpoint
+                // DynDNS 2 endpoint
                 require_once(dirname(__FILE__) . '/request/DynDnsRequest.php');
                 require_once(dirname(__FILE__) . '/response/DynDns2ResponseWriter.php');
                 $this->_response_writer = new DynDns2ResponseWriter();
-                $hostnames = explode(',', $_GET['hostname']);
-                if (sizeof($hostnames) == 0) {
+                break;
+            default:
+                require_once(dirname(__FILE__) . '/request/DefaultDdnsRequest.php');
+                require_once(dirname(__FILE__) . '/response/DefaultDdnsResponseWriter.php');
+                $this->_response_writer = new DefaultDdnsResponseWriter($ispconfig);
+        }
+
+        // Block updates while ISPConfig is under maintenance.
+        if ($this->_ispconfig->is_under_maintenance()) {
+            $this->_response_writer->maintenance();
+        }
+
+        $this->_remote_ip = $this->getRequestIp($config);
+
+        switch ($request_uri) {
+            case '/nic/dyndns':
+            case '/nic/statdns':
+                $host_id = isset($_GET['host_id']) && is_string($_GET['host_id']) ? $_GET['host_id'] : null;
+                $this->_requests[] = new DynDnsRequest($host_id);
+                break;
+            case '/nic/update':
+                // DynDNS 2 supports a comma-separated list of hostnames.
+                $hostnames = isset($_GET['hostname']) && is_string($_GET['hostname'])
+                    ? array_filter(array_map('trim', explode(',', $_GET['hostname'])), 'strlen')
+                    : [];
+                if (empty($hostnames)) {
                     $this->_response_writer->missingInput(new DynDnsRequest(null));
-                    exit;
                 }
                 foreach ($hostnames as $hostname) {
                     $this->_requests[] = new DynDnsRequest($hostname);
                 }
                 break;
             default:
-                require_once(dirname(__FILE__) . '/request/DefaultDdnsRequest.php');
-                require_once(dirname(__FILE__) . '/response/DefaultDdnsResponseWriter.php');
-                $this->_response_writer = new DefaultDdnsResponseWriter($ispconfig);
                 $this->_requests[] = new DefaultDdnsRequest();
         }
+
         $this->_token = new DdnsToken($ispconfig, $this->_remote_ip, $this->getTokenFromRequest(), $this->_response_writer);
     }
 
     public function getRequestIp($config): string
     {
-        $remote_ip = $_SERVER['REMOTE_ADDR'];
-        if (!isset($_SERVER["HTTP_{$config['PROXY_KEY_HEADER']}"]) || !isset($_SERVER["HTTP_{$config['PROXY_IP_HEADER']}"])) {
+        // REMOTE_ADDR is the direct client address unless proxy headers are explicitly trusted below.
+        $remote_ip = isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR'])
+            ? $_SERVER['REMOTE_ADDR']
+            : '';
+
+        $proxy_key_header = 'HTTP_' . strtoupper(str_replace('-', '_', $config['PROXY_KEY_HEADER']));
+        $proxy_ip_header = 'HTTP_' . strtoupper(str_replace('-', '_', $config['PROXY_IP_HEADER']));
+
+        if (!isset($_SERVER[$proxy_key_header]) && !isset($_SERVER[$proxy_ip_header])) {
             return $remote_ip;
+        }
+        if (!isset($_SERVER[$proxy_key_header]) || !isset($_SERVER[$proxy_ip_header])) {
+            header("HTTP/1.1 500 Internal Server Error");
+            echo "Incomplete proxy headers.\n";
+            exit;
         }
         if ($remote_ip !== $config['TRUSTED_PROXY_IP']) {
             header("HTTP/1.1 500 Internal Server Error");
-            echo "Untrusted proxy: '$remote_ip' does not match config TRUSTED_PROXY_IP.\n";
+            echo "Untrusted proxy.\n";
             exit;
         }
-        if (empty($config['TRUSTED_PROXY_KEY']) || $_SERVER["HTTP_{$config['PROXY_KEY_HEADER']}"] !== $config['TRUSTED_PROXY_KEY']) {
+
+        $configured_key = (string)$config['TRUSTED_PROXY_KEY'];
+        $supplied_key = is_string($_SERVER[$proxy_key_header]) ? $_SERVER[$proxy_key_header] : '';
+        if ($configured_key === '' || !hash_equals($configured_key, $supplied_key)) {
             header("HTTP/1.1 500 Internal Server Error");
             echo "Proxy key is invalid.\n";
             exit;
         }
-        $forwarded_ip = $_SERVER["HTTP_{$config['PROXY_IP_HEADER']}"];
+
+        $forwarded_ip = is_string($_SERVER[$proxy_ip_header]) ? trim((string)$_SERVER[$proxy_ip_header]) : '';
+        if (strpos($forwarded_ip, ',') !== false) {
+            $forwarded_parts = array_map('trim', explode(',', $forwarded_ip));
+            $forwarded_ip = end($forwarded_parts);
+        }
         if (filter_var($forwarded_ip, FILTER_VALIDATE_IP) === false) {
             header("HTTP/1.1 500 Internal Server Error");
-            echo "The proxy has forwarded an invalid IP: '$forwarded_ip'.\n";
+            echo "The proxy has forwarded an invalid IP.\n";
             exit;
         }
         return $forwarded_ip;
@@ -86,6 +123,7 @@ class DdnsUpdater
 
     protected function getTokenFromRequest(): ?string
     {
+        // Tokens may be supplied as a query parameter or through HTTP Basic authentication.
         if (isset($_GET['token'])) {
             $token = $_GET['token'];
         } else if (isset($_SERVER['PHP_AUTH_PW'])) {
@@ -93,8 +131,12 @@ class DdnsUpdater
         } else {
             return null;
         }
-        // only hex characters allowed in token
-        return preg_replace("/[^0-9^a-f]/", "", $token);
+
+        if (!is_string($token) || preg_match('/^[0-9a-f]{48}$/D', $token) !== 1) {
+            return null;
+        }
+
+        return $token;
     }
 
     public function process(): void
@@ -171,6 +213,7 @@ class DdnsUpdater
         $update_performed = false;
         $unique_soa = [];
         $longest_ttl = 0;
+        $cron_eta = 60 - (int)date('s');
         // update DNS records
         foreach ($records as $record) {
             $request = $record['request'];
@@ -243,7 +286,7 @@ class DdnsUpdater
                     "ttl" => '3600',
                     "name" => $request->getRecord(),
                     "data" => $request->getData(),
-                    "serial" => $this->_ispconfig->validate_dns->increase_serial($rr["serial"]),
+                    "serial" => $this->_ispconfig->validate_dns->increase_serial($soa["serial"]),
                     "active" => 'Y',
                     "stamp" => date('Y-m-d H:i:s')
                 );
