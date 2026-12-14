@@ -38,7 +38,7 @@ class DdnsToken
         );
         if ($token == null) {
             if ($failed_times === 0) {
-                //* user login the first time wrong
+                // Authentication failed the first time
                 $sql = "INSERT INTO `attempts_login` (`ip`, `times`, `login_time`) VALUES (?, 1, NOW())";
                 $this->_ispconfig->db->query($sql, $request_ip);
             } else {
@@ -50,7 +50,7 @@ class DdnsToken
             $response_writer->invalidOrMissingToken();
             exit;
         } else {
-            // User login right, so attempts can be deleted
+            // Authentication successful, so attempts can be deleted
             $sql = "DELETE FROM `attempts_login` WHERE `ip`=?";
             $this->_ispconfig->db->query($sql, $request_ip);
 
