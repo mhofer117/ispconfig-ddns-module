@@ -92,6 +92,9 @@
         </tfoot>
     </table>
 </div>
+<tmpl_if name='new_token_once' op='==' value='y'>
+    <button type="button" id="token-once-trigger" style="display: none;" data-toggle="modal" data-target="#token-urls" data-token="{tmpl_var name='new_token_value'}" data-zones="{tmpl_var name='new_token_zones'}" data-types="{tmpl_var name='new_token_types'}" data-records="{tmpl_var name='new_token_records'}"></button>
+</tmpl_if>
 <div class="modal fade bs-example-modal-lg" id="token-urls" tabindex="-1" role="dialog" aria-labelledby="token-urls-label">
     <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
@@ -99,7 +102,21 @@
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 <h3 class="modal-title" id="token-urls-label"><tmpl_var name="token_urls_title_txt"></h3>
             </div>
-            <div class="alert alert-info" role="alert" style="margin: 15px 30px 0;">
+            <tmpl_if name='new_token_once' op='==' value='y'>
+                <div id="new-token-once-notice" class="alert alert-success" role="alert" style="margin: 15px 30px 0;">
+                    <strong><tmpl_var name="token_once_title_txt"></strong>
+                    <p><tmpl_var name="token_once_instruction_txt"></p>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="token-once-value" readonly="readonly">
+                        <span class="input-group-btn">
+                            <button type="button" class="btn btn-default" onclick="copyToClipboard(this, '#token-once-value')" onmouseout="$(this).tooltip('destroy')">
+                                <i class="fa fa-clipboard" aria-hidden="true"></i>
+                            </button>
+                        </span>
+                    </div>
+                </div>
+            </tmpl_if>
+            <div id="token-hidden-popup-notice" class="alert alert-info" role="alert" style="margin: 15px 30px 0;">
                 <tmpl_var name="token_hidden_popup_txt">
             </div>
             <div style="position: relative; padding: 15px 30px;"> <!-- cannot use class modal-body, ispc would remove content -->
@@ -259,10 +276,18 @@
         const button = $(event.relatedTarget) // Button that triggered the modal
         // Extract info from data-* attributes
         const tokenPlaceholder = 'YOUR_TOKEN';
+        const modal = $(this);
+        const token = button.data('token') || tokenPlaceholder;
+        const oneTimeToken = button.is('#token-once-trigger');
         const zones = button.data('zones').split(',').filter(n => n);
         const types = button.data('types').split(',').filter(n => n);
         const records = button.data('records').split(',').filter(n => n);
-        const modal = $(this);
+        modal.find('#new-token-once-notice').toggle(Boolean(button.data('token')));
+        modal.find('#token-hidden-popup-notice').toggle(!Boolean(button.data('token')));
+        modal.find('input#token-once-value').val(token);
+        if (oneTimeToken) {
+            button.remove();
+        }
         const proxy_host = '<tmpl_var name="PROXY_HOST">'.trim();
         let url_hostname;
         let base_url;
@@ -280,7 +305,7 @@
         }
         let script_url = base_url + '/ddns/update.php';
         if (zones.length === 1 && records.length <= 1 && types.indexOf('TXT') === -1) {
-            const url_simple = script_url + '?token=' + tokenPlaceholder;
+            const url_simple = script_url + '?token=' + token;
             modal.find('input#token-url-simple').val(url_simple);
             if (records.length === 0) {
                 modal.find('div#token-url-simple-warning').show();
@@ -304,10 +329,10 @@
             modal.find('#action-key').hide();
             modal.find('#action-text').hide();
         }
-        const url_advanced = script_url + '?' + url_action_param + 'zone=' + zone + '&type=' + types[0] + '&record=' + record + '&data=' + example_data + '&token=' + tokenPlaceholder;
+        const url_advanced = script_url + '?' + url_action_param + 'zone=' + zone + '&type=' + types[0] + '&record=' + record + '&data=' + example_data + '&token=' + token;
         // set standard url parameters
         modal.find('input#token-url-advanced').val(url_advanced);
-        modal.find('input#token-auth-pass').val(tokenPlaceholder);
+        modal.find('input#token-auth-pass').val(token);
         if (zones.length === 1) {
             modal.find('span#zone-optional').show();
         } else {
@@ -336,10 +361,17 @@
             const url_dyndns = base_url + '/nic/update?hostname=' + hostname + '&myip=' + example_data;
             modal.find('input#dyndns-url').val(url_dyndns);
             modal.find('input#dyndns-server').val(url_hostname);
-            modal.find('input#dyndns-auth-pass').val(tokenPlaceholder);
+            modal.find('input#dyndns-auth-pass').val(token);
             modal.find('input#dyndns-hostname').val(hostname);
         }
     })
+    if ($('#token-once-trigger').length) {
+        $('#token-once-trigger').trigger('click');
+    }
+    $('#token-urls').on('hidden.bs.modal', function () {
+        $(this).find('#token-once-value, #token-url-simple, #token-url-advanced').val('');
+        $(this).find('#token-auth-pass, #dyndns-auth-pass').val('none');
+    });
     function copyToClipboard(button, input) {
         let copied_txt = '<tmpl_var name="copied_txt">';
         navigator.clipboard.writeText($(input).val()).then(function () {

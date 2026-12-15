@@ -114,15 +114,22 @@ class page_action extends tform_actions {
     function onAfterInsert() {
         global $app, $conf;
 
+        $toCsv = function ($value) {
+            return is_array($value) ? implode(',', array_map('strval', $value)) : (string)$value;
+        };
+
         if (is_array($_SESSION['ddns_generated_tokens'] ?? null)
             && isset($this->dataRecord['token'])) {
             $stored_hash = (string)$this->dataRecord['token'];
             if (isset($_SESSION['ddns_generated_tokens'][$stored_hash])) {
                 $plaintext = $_SESSION['ddns_generated_tokens'][$stored_hash];
                 unset($_SESSION['ddns_generated_tokens'][$stored_hash]);
-                $_SESSION['show_info_msg'] = $app->tform->wordbook['token_created_notice_txt']
-                    . '<br><code>' . htmlspecialchars($plaintext, ENT_QUOTES, 'UTF-8') . '</code><br>'
-                    . $app->tform->wordbook['token_usage_instructions_txt'];
+                $_SESSION['ddns_new_token_once'] = array(
+                    'token' => $plaintext,
+                    'zones' => $toCsv($this->dataRecord['allowed_zones'] ?? ''),
+                    'types' => $toCsv($this->dataRecord['allowed_record_types'] ?? ''),
+                    'records' => $toCsv($this->dataRecord['limit_records'] ?? '')
+                );
                 $_SESSION['s']['form']['return_to_url'] = 'ddns_token_list.php';
             }
         }
