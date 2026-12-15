@@ -64,7 +64,7 @@
                 <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}" data-toggle="tooltip" data-placement="bottom" title="{tmpl_var name='allowed_record_types'}">{tmpl_var name="allowed_record_types"}</a></td>
                 <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}" data-toggle="tooltip" data-placement="bottom" title="{tmpl_var name='limit_records'}">{tmpl_var name="limit_records"}</a></td>
                 <td class="text-right">
-                    <a class="btn btn-default formbutton-default formbutton-narrow" data-toggle="modal" data-target="#token-urls" data-token="{tmpl_var name='token'}" data-zones="{tmpl_var name='allowed_zones'}" data-types="{tmpl_var name='allowed_record_types'}" data-records="{tmpl_var name='limit_records'}"><span class="icon icon-link"></span></a>
+                    <a class="btn btn-default formbutton-default formbutton-narrow" data-toggle="modal" data-target="#token-urls" data-zones="{tmpl_var name='allowed_zones'}" data-types="{tmpl_var name='allowed_record_types'}" data-records="{tmpl_var name='limit_records'}"><span class="icon icon-link"></span></a>
                     <a class="btn btn-default formbutton-danger formbutton-narrow" href="javascript: ISPConfig.confirm_action('ddns/ddns_token_del.php?id={tmpl_var name='id'}&_csrf_id={tmpl_var name='csrf_id'}&_csrf_key={tmpl_var name='csrf_key'}&phpsessid={tmpl_var name='phpsessid'}','{tmpl_var name='delete_confirmation'}');"><span class="icon icon-delete"></span></a>
                 </td>
             </tr>
@@ -98,6 +98,9 @@
             <div class="modal-header">
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 <h3 class="modal-title" id="token-urls-label"><tmpl_var name="token_urls_title_txt"></h3>
+            </div>
+            <div class="alert alert-info" role="alert" style="margin: 15px 30px 0;">
+                <tmpl_var name="token_hidden_popup_txt">
             </div>
             <div style="position: relative; padding: 15px 30px;"> <!-- cannot use class modal-body, ispc would remove content -->
                 <h4><tmpl_var name="token_urls_simple_mode_txt"></h4>
@@ -255,7 +258,7 @@
     $('#token-urls').on('show.bs.modal', function (event) {
         const button = $(event.relatedTarget) // Button that triggered the modal
         // Extract info from data-* attributes
-        const token = button.data('token');
+        const tokenPlaceholder = 'YOUR_TOKEN';
         const zones = button.data('zones').split(',').filter(n => n);
         const types = button.data('types').split(',').filter(n => n);
         const records = button.data('records').split(',').filter(n => n);
@@ -277,7 +280,7 @@
         }
         let script_url = base_url + '/ddns/update.php';
         if (zones.length === 1 && records.length <= 1 && types.indexOf('TXT') === -1) {
-            const url_simple = script_url + '?token=' + token;
+            const url_simple = script_url + '?token=' + tokenPlaceholder;
             modal.find('input#token-url-simple').val(url_simple);
             if (records.length === 0) {
                 modal.find('div#token-url-simple-warning').show();
@@ -301,10 +304,10 @@
             modal.find('#action-key').hide();
             modal.find('#action-text').hide();
         }
-        const url_advanced = script_url + '?' + url_action_param + 'zone=' + zone + '&type=' + types[0] + '&record=' + record + '&data=' + example_data + '&token=' + token;
+        const url_advanced = script_url + '?' + url_action_param + 'zone=' + zone + '&type=' + types[0] + '&record=' + record + '&data=' + example_data + '&token=' + tokenPlaceholder;
         // set standard url parameters
         modal.find('input#token-url-advanced').val(url_advanced);
-        modal.find('input#token-auth-pass').val(token);
+        modal.find('input#token-auth-pass').val(tokenPlaceholder);
         if (zones.length === 1) {
             modal.find('span#zone-optional').show();
         } else {
@@ -333,7 +336,7 @@
             const url_dyndns = base_url + '/nic/update?hostname=' + hostname + '&myip=' + example_data;
             modal.find('input#dyndns-url').val(url_dyndns);
             modal.find('input#dyndns-server').val(url_hostname);
-            modal.find('input#dyndns-auth-pass').val(token);
+            modal.find('input#dyndns-auth-pass').val(tokenPlaceholder);
             modal.find('input#dyndns-hostname').val(hostname);
         }
     })
