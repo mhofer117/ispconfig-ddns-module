@@ -120,10 +120,10 @@ class page_action extends tform_actions {
             if (isset($_SESSION['ddns_generated_tokens'][$stored_hash])) {
                 $plaintext = $_SESSION['ddns_generated_tokens'][$stored_hash];
                 unset($_SESSION['ddns_generated_tokens'][$stored_hash]);
-                $_SESSION['show_info_msg'] = 'DDNS token created. Copy and save it now; it will only be shown once:<br><code>'
-                    . htmlspecialchars($plaintext, ENT_QUOTES, 'UTF-8')
-                    . '</code>';
-                $_SESSION['s']['form']['return_to_url'] = 'ddns_token_edit.php';
+                $_SESSION['show_info_msg'] = $app->tform->wordbook['token_created_notice_txt']
+                    . '<br><code>' . htmlspecialchars($plaintext, ENT_QUOTES, 'UTF-8') . '</code><br>'
+                    . $app->tform->wordbook['token_usage_instructions_txt'];
+                $_SESSION['s']['form']['return_to_url'] = 'ddns_token_list.php';
             }
         }
 
