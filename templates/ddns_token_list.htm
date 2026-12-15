@@ -35,7 +35,6 @@
             <tmpl_if name='is_admin'>
                 <th data-column="sys_groupid"><tmpl_var name="client_txt"></th>
             </tmpl_if>
-            <th data-column="token"><tmpl_var name="token_txt"></th>
             <th data-column="allowed_zones"><tmpl_var name="allowed_zones_txt"></th>
             <th data-column="allowed_record_types"><tmpl_var name="allowed_record_types_txt"></th>
             <th data-column="limit_records"><tmpl_var name="limit_records_txt"></th>
@@ -46,7 +45,6 @@
             <tmpl_if name='is_admin'>
                 <td><select class="form-control" name="search_sys_groupid">{tmpl_var name='search_sys_groupid'}</select></td>
             </tmpl_if>
-            <td><input class="form-control" type="text" name="search_token" value="{tmpl_var name='search_token'}" /></td>
             <td><input class="form-control" type="text" name="search_allowed_zones" value="{tmpl_var name='search_allowed_zones'}" /></td>
             <td><input class="form-control" type="text" name="search_allowed_record_types" value="{tmpl_var name='search_allowed_record_types'}" /></td>
             <td><input class="form-control" type="text" name="search_limit_records" value="{tmpl_var name='search_limit_records'}" /></td>
@@ -62,7 +60,6 @@
                 <tmpl_if name='is_admin'>
                     <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}">{tmpl_var name="sys_groupid"}</a></td>
                 </tmpl_if>
-                <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}" data-toggle="tooltip" data-placement="bottom" title="{tmpl_var name='token'}">{tmpl_var name="token"}</a></td>
                 <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}" data-toggle="tooltip" data-placement="bottom" title="{tmpl_var name='allowed_zones'}">{tmpl_var name="allowed_zones"}</a></td>
                 <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}" data-toggle="tooltip" data-placement="bottom" title="{tmpl_var name='allowed_record_types'}">{tmpl_var name="allowed_record_types"}</a></td>
                 <td><a href="#" data-load-content="ddns/ddns_token_edit.php?id={tmpl_var name='id'}" data-toggle="tooltip" data-placement="bottom" title="{tmpl_var name='limit_records'}">{tmpl_var name="limit_records"}</a></td>
@@ -75,10 +72,10 @@
         <tmpl_unless name="records">
             <tr class="tbl_row_noresults tbl_row_<tmpl_if name='__EVEN__'}even<tmpl_else>uneven</tmpl_if>">
                 <tmpl_if name='is_admin'>
-                    <td colspan="7">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
+                    <td colspan="6">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
                 </tmpl_if>
                 <tmpl_unless name='is_admin'>
-                    <td colspan="6">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
+                    <td colspan="5">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
                 </tmpl_unless>
             </tr>
         </tmpl_unless>
@@ -86,10 +83,10 @@
         <tfoot>
         <tr>
             <tmpl_if name='is_admin'>
-                <td colspan="7"><tmpl_var name="paging"></td>
+                <td colspan="6"><tmpl_var name="paging"></td>
             </tmpl_if>
             <tmpl_unless name='is_admin'>
-                <td colspan="6"><tmpl_var name="paging"></td>
+                <td colspan="5"><tmpl_var name="paging"></td>
             </tmpl_unless>
         </tr>
         </tfoot>
