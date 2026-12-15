@@ -73,7 +73,13 @@ class DdnsUpdater
                 $this->_requests[] = new DefaultDdnsRequest();
         }
 
-        $this->_token = new DdnsToken($ispconfig, $this->_remote_ip, $this->getTokenFromRequest(), $this->_response_writer);
+        $this->_token = new DdnsToken(
+            $ispconfig,
+            $this->_remote_ip,
+            $this->getTokenFromRequest(),
+            $this->_response_writer,
+            $this->getZoneHint()
+        );
     }
 
     public function getRequestIp($config): string
@@ -137,6 +143,23 @@ class DdnsUpdater
         }
 
         return $token;
+    }
+
+    protected function getZoneHint(): ?string
+    {
+        $zone = null;
+        if (isset($_GET['zone']) && is_string($_GET['zone'])) {
+            $zone = $_GET['zone'];
+        } else if (isset($_POST['zone']) && is_string($_POST['zone'])) {
+            $zone = $_POST['zone'];
+        }
+
+        if (!is_string($zone) || trim($zone) === '') {
+            return null;
+        }
+
+        $zone = strtolower(rtrim(trim($zone), '.'));
+        return preg_match('/^[a-z0-9._-]+$/i', $zone) === 1 ? $zone : null;
     }
 
     public function process(): void

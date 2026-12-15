@@ -11,7 +11,7 @@ class DdnsToken
     /** @var string[] $_limit_records */
     protected $_limit_records;
 
-    function __construct(app $ispconfig, string $remote_ip, ?string $requestToken, DdnsResponseWriter $response_writer)
+    function __construct(app $ispconfig, string $remote_ip, ?string $requestToken, DdnsResponseWriter $response_writer, ?string $requestZone = null)
     {
         global $conf;
         $this->_ispconfig = $ispconfig;
@@ -31,11 +31,53 @@ class DdnsToken
         }
 
         $server_id = intval($conf['server_id'] ?? 0);
+        $requestZone = $requestZone !== null ? strtolower(rtrim(trim($requestZone), '.')) : null;
+
+        // Backward compatibility: existing installations store the 48-character token directly.
         $token = $this->_ispconfig->db->queryOneRecord(
             "SELECT * FROM ddns_token WHERE active = 'Y' AND token=? AND server_id=?",
             $requestToken,
             $server_id
         );
+
+        // A zone hint is also checked against the token's allowed zones, not only for SQL narrowing.
+        if ($token !== null && $requestZone !== null
+            && !$this->zoneAllowed((string)($token['allowed_zones'] ?? ''), $requestZone)) {
+            $token = null;
+        }
+
+        // Hashed tokens cannot be queried directly. Load only active server tokens for the requested zone.
+        if ($token === null) {
+            $sql = "SELECT * FROM ddns_token WHERE active = 'Y' AND server_id=?";
+            $params = array($server_id);
+
+            if ($requestZone !== null) {
+                $zoneVariants = array($requestZone, $requestZone . '.');
+                $zoneConditions = array();
+                foreach ($zoneVariants as $zoneVariant) {
+                    $zoneConditions[] = "CONCAT(',', REPLACE(allowed_zones, ' ', ''), ',') LIKE CONCAT('%,', ?, ',%')";
+                    $params[] = $zoneVariant;
+                }
+                $sql .= ' AND (' . implode(' OR ', $zoneConditions) . ')';
+            }
+
+            $tokens = call_user_func_array(
+                array($this->_ispconfig->db, 'queryAllRecords'),
+                array_merge(array($sql), $params)
+            );
+            if (is_array($tokens)) {
+                foreach ($tokens as $candidate) {
+                    if ($requestZone !== null
+                        && !$this->zoneAllowed((string)($candidate['allowed_zones'] ?? ''), $requestZone)) {
+                        continue;
+                    }
+                    if (isset($candidate['token']) && $this->cryptcheck($requestToken, (string)$candidate['token'])) {
+                        $token = $candidate;
+                        break;
+                    }
+                }
+            }
+        }
         if ($token == null) {
             if ($failed_times === 0) {
                 // Authentication failed the first time
@@ -98,6 +140,61 @@ class DdnsToken
     public function getLimitRecords(): array
     {
         return $this->_limit_records;
+    }
+
+
+    /**
+     * Verify both legacy plaintext and hashed DDNS tokens.
+     * Supports password_hash/password_verify, $1/$5/$6 crypt hashes,
+     * and legacy 32-character MD5 hashes.
+     */
+    private function cryptcheck(string $password, string $dbhash): bool
+    {
+        $password = stripslashes($password);
+        $dbhash = stripslashes($dbhash);
+
+        if ($dbhash === '') {
+            return false;
+        }
+
+        // Exact match preserves compatibility with existing plaintext 48-character tokens.
+        if (preg_match('/^[0-9a-f]{48}$/D', $dbhash) === 1) {
+            return hash_equals($dbhash, $password);
+        }
+
+        // Modern PHP password hashes: bcrypt and argon2.
+        if (in_array(substr($dbhash, 0, 4), ['$2y$', '$2b$', '$2a$', '$arg'], true)
+            || substr($dbhash, 0, 3) === '$2$') {
+            return password_verify($password, $dbhash);
+        }
+
+        if (substr($dbhash, 0, 3) === '$1$'
+            || substr($dbhash, 0, 3) === '$5$'
+            || substr($dbhash, 0, 3) === '$6$'
+            || strlen($dbhash) === 13) {
+            $calculated = crypt($password, $dbhash);
+            return is_string($calculated) && hash_equals($dbhash, $calculated);
+        }
+
+        if (strlen($dbhash) === 32) {
+            return hash_equals($dbhash, md5($password));
+        }
+
+        return false;
+    }
+
+    private function zoneAllowed(string $allowedZones, string $requestZone): bool
+    {
+        $requestZone = strtolower(rtrim(trim($requestZone), '.'));
+
+        foreach (array_filter(array_map('trim', explode(',', $allowedZones))) as $allowedZone) {
+            $allowedZone = strtolower(rtrim(trim($allowedZone), '.'));
+            if ($allowedZone !== '' && $allowedZone === $requestZone) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 
