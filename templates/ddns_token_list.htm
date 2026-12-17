@@ -299,13 +299,12 @@
         if (oneTimeToken) {
             button.remove();
         }
-        const proxy_host = '<tmpl_var name="PROXY_HOST">'.trim();
+        const interface_base_url = '<tmpl_var name="interface_base_url">'.trim();
         let url_hostname;
         let base_url;
         let custom_port = false;
-        if (proxy_host !== '') {
-            url_hostname = proxy_host;
-            base_url = 'https://' + url_hostname;
+        if (interface_base_url !== '') {
+            base_url = interface_base_url;
         } else {
             url_hostname = window.location.hostname;
             base_url = window.location.protocol + '//' + url_hostname;

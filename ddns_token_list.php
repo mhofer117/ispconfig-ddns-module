@@ -21,15 +21,8 @@ $auth->check_module_permissions('dns');
 
 $app->uses('listform_actions');
 
-// load custom config for PROXY_HOST variable
-$default_config = array('PROXY_HOST' => '');
-if (file_exists(dirname(__FILE__) . '/update.config.local.php')) {
-    $config_local = include dirname(__FILE__) . '/update.config.local.php';
-    $config = array_merge($default_config, $config_local);
-} else {
-    $config = $default_config;
-}
-$app->tpl->setVar('PROXY_HOST', $config['PROXY_HOST']);
+$app->tpl->setVar('interface_base_url', rtrim($conf['interface_base_url'] ?? '', '/'));
+
 
 $new_token = $_SESSION['ddns_new_token_once'] ?? null;
 unset($_SESSION['ddns_new_token_once']);
