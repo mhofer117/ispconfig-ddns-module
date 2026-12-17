@@ -149,6 +149,17 @@
                         </span>
                     </div>
                 </div>
+                <strong><tmpl_var name="curl_example_txt">:</strong>
+                <div class="form-group">
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="token-curl-example" readonly="readonly">
+                        <span class="input-group-btn">
+                            <button type="button" class="btn btn-default" onclick="copyToClipboard(this, '#token-curl-example')" onmouseout="$(this).tooltip('destroy')">
+                                <i class="fa fa-clipboard" aria-hidden="true"></i>
+                            </button>
+                        </span>
+                    </div>
+                </div>
                 <strong><tmpl_var name="authentication_txt">:</strong>
                 <div class="form-horizontal">
                     <div class="form-group">
@@ -305,7 +316,7 @@
         }
         let script_url = base_url + '/ddns/update.php';
         if (zones.length === 1 && records.length <= 1 && types.indexOf('TXT') === -1) {
-            const url_simple = script_url + '?token=' + token;
+            const url_simple = script_url;
             modal.find('input#token-url-simple').val(url_simple);
             if (records.length === 0) {
                 modal.find('div#token-url-simple-warning').show();
@@ -329,9 +340,10 @@
             modal.find('#action-key').hide();
             modal.find('#action-text').hide();
         }
-        const url_advanced = script_url + '?' + url_action_param + 'zone=' + zone + '&type=' + types[0] + '&record=' + record + '&data=' + example_data + '&token=' + token;
+        const url_advanced = script_url + '?' + url_action_param + 'zone=' + zone + '&type=' + types[0] + '&record=' + record + '&data=' + example_data;
         // set standard url parameters
         modal.find('input#token-url-advanced').val(url_advanced);
+        modal.find('input#token-curl-example').val('curl --user "none:' + token + '" "' + url_advanced + '"');
         modal.find('input#token-auth-pass').val(token);
         if (zones.length === 1) {
             modal.find('span#zone-optional').show();
@@ -369,7 +381,7 @@
         $('#token-once-trigger').trigger('click');
     }
     $('#token-urls').on('hidden.bs.modal', function () {
-        $(this).find('#token-once-value, #token-url-simple, #token-url-advanced').val('');
+        $(this).find('#token-once-value, #token-url-simple, #token-url-advanced, #token-curl-example').val('');
         $(this).find('#token-auth-pass, #dyndns-auth-pass').val('none');
     });
     function copyToClipboard(button, input) {
