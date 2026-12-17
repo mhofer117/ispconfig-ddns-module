@@ -284,6 +284,13 @@
 </div>
 <script type="text/javascript">
     $('#token-urls').on('show.bs.modal', function (event) {
+        // Keep Bootstrap's fixed-position modal outside #container, which Pushy applies perspective to.
+        if (this.parentNode && this.parentNode !== document.body) {
+            const placeholder = document.createComment('token modal location');
+            this.parentNode.insertBefore(placeholder, this);
+            document.body.appendChild(this);
+            $(this).data('token-modal-placeholder', placeholder);
+        }
         const button = $(event.relatedTarget) // Button that triggered the modal
         // Extract info from data-* attributes
         const tokenPlaceholder = 'YOUR_TOKEN';
@@ -382,6 +389,14 @@
     $('#token-urls').on('hidden.bs.modal', function () {
         $(this).find('#token-once-value, #token-url-simple, #token-url-advanced, #token-curl-example').val('');
         $(this).find('#token-auth-pass, #dyndns-auth-pass').val('none');
+        const placeholder = $(this).data('token-modal-placeholder');
+        if (placeholder && placeholder.parentNode) {
+            placeholder.parentNode.insertBefore(this, placeholder);
+            placeholder.parentNode.removeChild(placeholder);
+        } else if (this.parentNode === document.body) {
+            $(this).remove();
+        }
+        $(this).removeData('token-modal-placeholder');
     });
     function copyToClipboard(button, input) {
         let copied_txt = '<tmpl_var name="copied_txt">';
