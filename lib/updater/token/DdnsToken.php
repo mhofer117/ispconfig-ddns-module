@@ -100,13 +100,13 @@ class DdnsToken
             $user_id = intval($token['sys_userid']);
             $user = null;
             if ($group_id !== 0) {
-                $group = $this->_ispconfig->db->queryOneRecord("SELECT * FROM sys_group WHERE groupid = ?", $group_id);
+                $group = $this->_ispconfig->db->queryOneRecord("SELECT client_id FROM sys_group WHERE groupid = ?", $group_id);
                 if (is_array($group)) {
                     $client_id = intval($group['client_id']);
-                    $user = $this->_ispconfig->db->queryOneRecord("SELECT * FROM sys_user WHERE client_id = ? LIMIT 1", $client_id);
+                    $user = $this->_ispconfig->db->queryOneRecord("SELECT username, language FROM sys_user WHERE client_id = ? LIMIT 1", $client_id);
                 }
             } else if ($user_id !== 0) {
-                $user = $this->_ispconfig->db->queryOneRecord("SELECT * FROM sys_user WHERE userid = ?", $user_id);
+                $user = $this->_ispconfig->db->queryOneRecord("SELECT username, language FROM sys_user WHERE userid = ?", $user_id);
             }
             if (is_array($user)) {
                 $this->create_user_session($user);
@@ -123,7 +123,7 @@ class DdnsToken
         $user = $this->_ispconfig->db->toLower($user);
         ini_set('session.use_cookies', '0');
         $_SESSION = array();
-        $_SESSION['s']['user'] = $user;
+        $_SESSION['s']['user'] = array('username' => $user['username']);
         $_SESSION['s']['language'] = $this->_ispconfig->functions->check_language($user['language']);
     }
 
