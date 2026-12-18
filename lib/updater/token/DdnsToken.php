@@ -79,6 +79,7 @@ class DdnsToken
             }
         }
         if ($token == null) {
+            $this->_ispconfig->auth_log('Failed DDNS token authentication from ' . $remote_ip . ' at ' . date('Y-m-d H:i:s'));
             if ($failed_times === 0) {
                 // Authentication failed the first time
                 $sql = "INSERT INTO `attempts_login` (`ip`, `times`, `login_time`) VALUES (?, 1, NOW())";
@@ -108,6 +109,8 @@ class DdnsToken
             } else if ($user_id !== 0) {
                 $user = $this->_ispconfig->db->queryOneRecord("SELECT username, language FROM sys_user WHERE userid = ?", $user_id);
             }
+
+            $this->_ispconfig->auth_log('Successful DDNS token authentication for user \'' . $user['username'] . '\' with token ID ' . intval($token['id']) . ' from ' . $remote_ip . ' at ' . date('Y-m-d H:i:s'));
             if (is_array($user)) {
                 $this->create_user_session($user);
             }
