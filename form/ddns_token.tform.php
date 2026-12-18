@@ -68,15 +68,8 @@ $form['tabs']['token'] = array(
             'formtype' => 'TEXT',
             'default' => '',
             'value' => '',
-            'validators' => array(
-                0 => array(
-                    'type' => 'REGEX',
-                    'regex' => '/^[0-9a-f]{48}$/',
-                    'errmsg' => 'token_error_regex'
-                ),
-            ),
             'width' => '48',
-            'maxlength' => '48'
+            'maxlength' => '255'
         ),
         'allowed_zones' => array(
             'datatype' => 'VARCHAR',

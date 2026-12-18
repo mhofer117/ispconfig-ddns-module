@@ -31,8 +31,18 @@ class page_action extends tform_actions {
 
         if($this->id <= 0) {
             try {
-                // generate 48 character hex string (192 bits of entropy)
-                $this->dataRecord['token'] = bin2hex(random_bytes(24));
+                // Generate 48-character hex token (192 bits of entropy).
+                $plaintext = bin2hex(random_bytes(24));
+                $hash = password_hash($plaintext, PASSWORD_DEFAULT);
+                if (!is_string($hash) || $hash === '') {
+                    throw new Exception('Unable to hash DDNS token');
+                }
+
+                $this->dataRecord['token'] = $hash;
+                if (!isset($_SESSION['ddns_generated_tokens']) || !is_array($_SESSION['ddns_generated_tokens'])) {
+                    $_SESSION['ddns_generated_tokens'] = array();
+                }
+                $_SESSION['ddns_generated_tokens'][$hash] = $plaintext;
             } catch (Exception $e) {
                 $app->tform->errorMessage = "Unable to generate random token: " . $e->getMessage();
             }
@@ -43,6 +53,12 @@ class page_action extends tform_actions {
 
 	function onShowEnd() {
         global $app, $conf;
+
+        // Never show stored token hashes or legacy plaintext values in the edit form.
+        if ($this->id > 0 && is_array($this->dataRecord) && isset($this->dataRecord['token'])) {
+            $app->tpl->setVar('token', '');
+        }
+
         // If user is admin, we will allow him to select to whom this record belongs
         if($_SESSION["s"]["user"]["typ"] == 'admin') {
             // Getting all users
@@ -98,6 +114,26 @@ class page_action extends tform_actions {
     function onAfterInsert() {
         global $app, $conf;
 
+        $toCsv = function ($value) {
+            return is_array($value) ? implode(',', array_map('strval', $value)) : (string)$value;
+        };
+
+        if (is_array($_SESSION['ddns_generated_tokens'] ?? null)
+            && isset($this->dataRecord['token'])) {
+            $stored_hash = (string)$this->dataRecord['token'];
+            if (isset($_SESSION['ddns_generated_tokens'][$stored_hash])) {
+                $plaintext = $_SESSION['ddns_generated_tokens'][$stored_hash];
+                unset($_SESSION['ddns_generated_tokens'][$stored_hash]);
+                $_SESSION['ddns_new_token_once'] = array(
+                    'token' => $plaintext,
+                    'zones' => $toCsv($this->dataRecord['allowed_zones'] ?? ''),
+                    'types' => $toCsv($this->dataRecord['allowed_record_types'] ?? ''),
+                    'records' => $toCsv($this->dataRecord['limit_records'] ?? '')
+                );
+                $_SESSION['s']['form']['return_to_url'] = 'ddns_token_list.php';
+            }
+        }
+
         if($_SESSION["s"]["user"]["typ"] == 'admin' && isset($this->dataRecord["client_group_id"])) {
             $client_group_id = $app->functions->intval($this->dataRecord["client_group_id"]);
             $app->db->query("UPDATE ddns_token SET sys_groupid = ?, sys_perm_group = 'riud' WHERE id = ?", $client_group_id, $this->id);
@@ -149,6 +185,20 @@ class page_action extends tform_actions {
         }
     }
 
+    function onBeforeUpdate()
+    {
+        global $app;
+
+        // The token field is display-only after creation. Never accept or rehash a submitted value.
+        if ($this->id > 0) {
+            $stored = $app->db->queryOneRecord("SELECT token FROM ddns_token WHERE id = ?", $this->id);
+            if (is_array($stored) && isset($stored['token'])) {
+                $this->dataRecord['token'] = $stored['token'];
+            }
+        }
+
+        parent::onBeforeUpdate();
+    }
 }
 
 $page = new page_action();

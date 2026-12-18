@@ -62,20 +62,6 @@ if($_SESSION['s']['user']['typ'] == 'admin') {
     );
 }
 
-$liste["item"][] = array(
-    'field' => "token",
-    'datatype' => "VARCHAR",
-    'filters' => array(
-        0 => array('event' => 'SHOW', 'type' => 'IDNTOUTF8')
-    ),
-    'formtype' => "TEXT",
-    'op' => "like",
-    'prefix' => "%",
-    'suffix' => "%",
-    'width' => "",
-    'value' => ""
-);
-
 $liste['item'][] = array(
     'field' => 'allowed_zones',
     'datatype' => "VARCHAR",
